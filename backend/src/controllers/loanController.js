@@ -3,7 +3,7 @@ import * as loanModel from '../models/loanModel.js';
 
 export async function postApply(req, res, next) {
   try {
-    const { borrower_id, guarantor_id, amount, term_months, purpose } = req.body;
+    const { borrower_id, guarantor_id, amount, term_months, purpose, auto_approve } = req.body;
     if (!borrower_id || !amount) {
       return res.status(400).json({ error: 'borrower_id and amount required' });
     }
@@ -12,6 +12,7 @@ export async function postApply(req, res, next) {
       amount: Number(amount),
       term_months: Number(term_months) || 6,
       purpose,
+      auto_approve: !!auto_approve,
     });
     res.status(201).json(out);
   } catch (e) { next(e); }

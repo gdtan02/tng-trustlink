@@ -37,6 +37,8 @@ export const api = {
     request('/trust/accept', { method: 'POST', body: JSON.stringify({ request_id }) }),
   trustReject: (request_id) =>
     request('/trust/reject', { method: 'POST', body: JSON.stringify({ request_id }) }),
+  updateRelationship: (payload) =>
+    request('/trust/relationship', { method: 'POST', body: JSON.stringify(payload) }),
 
   // ---- Loans ----
   loanApply: (payload) =>

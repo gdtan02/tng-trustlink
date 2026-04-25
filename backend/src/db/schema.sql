@@ -14,13 +14,15 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE TABLE IF NOT EXISTS trust_requests (
-  id           TEXT PRIMARY KEY,
-  sender_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  receiver_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  relationship TEXT,
-  status       TEXT NOT NULL DEFAULT 'pending', -- pending | accepted | rejected | revoked
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  responded_at TIMESTAMPTZ
+  id            TEXT PRIMARY KEY,
+  sender_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  receiver_id   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  relationship  TEXT,
+  description   TEXT,
+  liability_cap NUMERIC(12,2) DEFAULT 5000,
+  status        TEXT NOT NULL DEFAULT 'pending', -- pending | accepted | rejected | revoked
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  responded_at  TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_trust_sender   ON trust_requests(sender_id);
 CREATE INDEX IF NOT EXISTS idx_trust_receiver ON trust_requests(receiver_id);

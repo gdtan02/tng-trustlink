@@ -46,6 +46,29 @@ export async function listTrustRequests({ userId, status } = {}) {
   return rows;
 }
 
+// Update settings (relationship, description, liability cap) on the
+// accepted trust edge between two users. Updates the most recent record
+// regardless of who initiated the request.
+export async function updateRelationshipSettings(userA, userB, patch) {
+  const all = await listTrustRequests({ userId: userA });
+  const edge = all.find(r =>
+    (r.sender_id === userA && r.receiver_id === userB) ||
+    (r.sender_id === userB && r.receiver_id === userA)
+  );
+  if (!edge) return null;
+  if (!config.pg.enabled) {
+    Object.assign(edge, patch);
+    return edge;
+  }
+  const fields = Object.keys(patch);
+  const setClauses = fields.map((f, i) => `${f} = $${i + 2}`).join(', ');
+  const params = [edge.id, ...fields.map(f => patch[f])];
+  const { rows } = await query(
+    `UPDATE trust_requests SET ${setClauses} WHERE id = $1 RETURNING *`, params
+  );
+  return rows[0] || null;
+}
+
 export async function listAcceptedEdges(userId) {
   if (!usePg()) return memDb.listAcceptedTrustEdges(userId);
   const { rows } = await query(

@@ -9,7 +9,7 @@ function monthlyPayment(principal, term_months, annualRate = 0.068) {
   return (principal * mr * Math.pow(1 + mr, term_months)) / (Math.pow(1 + mr, term_months) - 1);
 }
 
-export async function applyLoan({ borrower_id, guarantor_id, amount, term_months = 6, purpose }) {
+export async function applyLoan({ borrower_id, guarantor_id, amount, term_months = 6, purpose, auto_approve = false }) {
   const borrower = await userModel.getUser(borrower_id);
   if (!borrower) throw new Error('Borrower not found');
 
@@ -31,6 +31,18 @@ export async function applyLoan({ borrower_id, guarantor_id, amount, term_months
     monthly_payment: Math.round(monthlyPayment(amount, term_months)),
     purpose,
   });
+
+  // Network-anchor guarantors don't need external approval — their loans
+  // become active immediately. Guarantees still require their guarantor to
+  // approve via the Loan Requests flow.
+  if (auto_approve) {
+    const active = await loanModel.updateLoan(loan.id, {
+      status: 'active',
+      approved_at: new Date().toISOString(),
+    });
+    return { loan: active, decision: 'approved', cap };
+  }
+
   return { loan, decision: 'pending', cap };
 }
 

@@ -29,6 +29,8 @@ export const memDb = {
     const id = randomUUID();
     const row = {
       id, sender_id, receiver_id, relationship: relationship || null,
+      description: null,
+      liability_cap: 5000,
       status: 'pending',
       created_at: new Date().toISOString(),
       responded_at: null,

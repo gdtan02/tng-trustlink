@@ -24,7 +24,7 @@ export default function BottomNav() {
       </button>
       <button className={`nav-item ${isActive('/loan') ? 'active' : ''}`} onClick={() => navigate('/loan')}>
         <Icon d={<><circle cx="12" cy="12" r="9"/><path d="M9 12h6M12 9v6"/></>} />
-        <span>Loan</span>
+        <span>Apply</span>
       </button>
       <button className={`nav-item ${isActive('/loans') ? 'active' : ''}`} onClick={() => navigate('/loans')}>
         <Icon d={<><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></>} />

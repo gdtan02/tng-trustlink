@@ -44,6 +44,16 @@ export async function getTrustStrength(req, res, next) {
   } catch (e) { next(e); }
 }
 
+export async function postRelationshipUpdate(req, res, next) {
+  try {
+    const { user_id, peer_id, relationship, description, liability_cap } = req.body;
+    if (!user_id || !peer_id) return res.status(400).json({ error: 'user_id and peer_id required' });
+    const out = await trustService.updateRelationshipSettings({ user_id, peer_id, relationship, description, liability_cap });
+    if (!out) return res.status(404).json({ error: 'Trust edge not found' });
+    res.json(out);
+  } catch (e) { next(e); }
+}
+
 export async function getTrustRequests(req, res, next) {
   try {
     const { user_id, status } = req.query;

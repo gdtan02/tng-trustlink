@@ -12,16 +12,21 @@ export default function Home() {
   const { user, role, userId } = useAppStore();
   const [pending, setPending] = useState([]);
   const [network, setNetwork] = useState(null);
+  const [usersById, setUsersById] = useState({});
 
   useEffect(() => {
     if (!userId) return;
     (async () => {
       try {
         // Pending loans where user is the guarantor
-        const loans = await api.loansForUser(userId, 'pending');
+        const [loans, net, allUsers] = await Promise.all([
+          api.loansForUser(userId, 'pending'),
+          api.trustNetwork(userId),
+          api.listUsers(),
+        ]);
         setPending(loans.filter(l => l.guarantor_id === userId));
-        const net = await api.trustNetwork(userId);
         setNetwork(net);
+        setUsersById(Object.fromEntries(allUsers.map(u => [u.id, u])));
       } catch (e) { console.warn(e.message); }
     })();
   }, [userId]);
@@ -31,7 +36,10 @@ export default function Home() {
   const power = user.borrowing_power || 0;
   const memberCount = (network?.direct?.length || 0);
   const isG = role === 'guarantor';
-  const pendingNames = pending.slice(0, 2).map(p => p.borrower_id).join(', ');
+  const pendingNames = pending
+    .slice(0, 2)
+    .map(p => usersById[p.borrower_id]?.name?.split(' ')[0] || p.borrower_id)
+    .join(' & ');
 
   return (
     <>
@@ -39,7 +47,15 @@ export default function Home() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
           <div style={{ background: 'rgba(255,255,255,.18)', borderRadius: 20, padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600 }}>🇲🇾 MY ▾</div>
           <div style={{ flex: 1, background: '#fff', borderRadius: 22, padding: '9px 14px', display: 'flex', alignItems: 'center', gap: 8, color: 'var(--tng-text-muted)', fontSize: 13 }}>
-            <Icon sw={2.5}><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></Icon>
+            <img
+              src="https://www.svgrepo.com/show/532555/search.svg"
+              alt="Search"
+              style={{
+                width: 18,
+                height: 18,
+                objectFit: 'contain'
+              }}
+            />
             <span style={{ width: 12 }} />Search
           </div>
           <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'linear-gradient(135deg,#FFD500,#FFA800)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, color: 'var(--tng-text)', border: '2px solid rgba(255,255,255,.3)' }}>
@@ -96,7 +112,15 @@ export default function Home() {
           <div style={{ background: 'linear-gradient(135deg,#FFD500,#FFA800)', borderRadius: 14, padding: 14, display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer', boxShadow: '0 6px 18px rgba(255,168,0,.35)', position: 'relative', overflow: 'hidden' }}>
             <div style={{ position: 'absolute', top: -20, right: -20, width: 80, height: 80, borderRadius: '50%', background: 'rgba(255,255,255,.2)' }} />
             <div style={{ width: 42, height: 42, borderRadius: '50%', background: 'rgba(255,255,255,.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--tng-text)', position: 'relative' }}>
-              <Icon sw={2.5}><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></Icon>
+              <img
+              src="https://www.svgrepo.com/show/513810/bell.svg"
+              alt="Search"
+              style={{
+                width: 18,
+                height: 18,
+                objectFit: 'contain'
+              }}
+            />
               <span style={{ position: 'absolute', top: -2, right: -2, background: 'var(--tng-danger)', color: '#fff', fontSize: 9, fontWeight: 800, width: 16, height: 16, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px solid #fff' }}>{pending.length}</span>
             </div>
             <div style={{ flex: 1, color: 'var(--tng-text)', position: 'relative' }}>

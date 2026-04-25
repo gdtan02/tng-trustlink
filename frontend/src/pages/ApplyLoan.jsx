@@ -14,18 +14,23 @@ export default function ApplyLoan() {
   const [network, setNetwork] = useState(null);
   const [amount, setAmount] = useState(3000);
   const [term, setTerm] = useState(6);
-  const [guarantorId, setGuarantorId] = useState(null);
   const [submitted, setSubmitted] = useState(false);
   const [decision, setDecision] = useState(null);
+  const [hasPending, setHasPending] = useState(false);
 
-  useEffect(() => {
+  const isGuarantor = role === 'guarantor';
+
+  const reload = async () => {
     if (!userId) return;
-    api.trustNetwork(userId).then(n => {
-      setNetwork(n);
-      const guarantor = n.direct.find(d => d.role === 'guarantor');
-      setGuarantorId(guarantor?.id || n.direct[0]?.id || null);
-    });
-  }, [userId]);
+    const [n, mine] = await Promise.all([
+      api.trustNetwork(userId),
+      api.loansForUser(userId, 'pending'),
+    ]);
+    setNetwork(n);
+    setHasPending(mine.some(l => l.borrower_id === userId));
+  };
+
+  useEffect(() => { reload(); }, [userId]);
 
   const cap = user?.borrowing_power || 0;
   const monthly = useMemo(() => Math.round(monthlyPayment(amount, term)), [amount, term]);
@@ -34,11 +39,14 @@ export default function ApplyLoan() {
     try {
       const res = await api.loanApply({
         borrower_id: userId,
-        guarantor_id: guarantorId,
         amount, term_months: term, purpose: 'Personal use',
+        // Network-anchor guarantors don't require external approval — their
+        // own trust score is the underwriting signal. Guarantees do.
+        auto_approve: isGuarantor,
       });
       setDecision(res);
       setSubmitted(true);
+      reload();
     } catch (e) { showToast('Error: ' + e.message); }
   };
 
@@ -47,6 +55,20 @@ export default function ApplyLoan() {
   return (
     <>
       <SubHeader title="Apply Loan" back="/home" />
+
+      {/* Persistent pending status banner — visible whenever user has an
+          unapproved application of their own */}
+      {hasPending && !submitted && (
+        <div style={{ margin: '14px 16px', borderRadius: 14, padding: 14, display: 'flex', alignItems: 'center', gap: 12, background: 'rgba(245,158,11,.1)', border: '1.5px solid rgba(245,158,11,.3)' }}>
+          <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(245,158,11,.2)', color: 'var(--tng-warn)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700, fontSize: 13 }}>Awaiting Guarantor Approval</div>
+            <div style={{ fontSize: 11, color: 'var(--tng-text-muted)', marginTop: 2 }}>Your guarantor has been notified. Usually within 24 hrs.</div>
+          </div>
+        </div>
+      )}
 
       {/* Hero */}
       <div style={{ margin: '14px 16px', background: 'linear-gradient(135deg, #1A4FBE, #5B3FD9)', borderRadius: 18, padding: 18, color: '#fff', position: 'relative', overflow: 'hidden', boxShadow: 'var(--shadow-card)' }}>
@@ -88,13 +110,6 @@ export default function ApplyLoan() {
             </div>
           ))}
         </div>
-
-        <h3 style={{ fontFamily: 'Sora,sans-serif', fontSize: 14, fontWeight: 700, marginTop: 18, marginBottom: 10 }}>Backed by</h3>
-        <select value={guarantorId || ''} onChange={e => setGuarantorId(e.target.value)}
-          style={{ width: '100%', padding: '10px 12px', border: '1.5px solid var(--tng-line)', borderRadius: 10, fontSize: 13, color: 'var(--tng-text)', outline: 'none', background: '#fff' }}>
-          {(network?.direct || []).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-          {(!network || network.direct.length === 0) && <option value="">No guarantors yet</option>}
-        </select>
       </div>
 
       {/* Summary */}
@@ -103,37 +118,53 @@ export default function ApplyLoan() {
         <Row k="Principal" v={fmtRM(amount)} />
         <Row k="Interest rate" v="6.8% p.a." />
         <Row k="Term" v={`${term} months`} />
-        <Row k="Backed by" v={network?.direct.find(d => d.id === guarantorId)?.name || '—'} />
-        <Row k="Approval" v={submitted ? 'Pending' : 'Required'} mute />
+        <Row k="Backed by" v={`Trust Link · ${network?.direct?.length || 0} members`} />
+        <Row k="Approval" v={isGuarantor ? 'Auto-approved (anchor)' : (hasPending || submitted) ? 'Pending' : 'Required'} mute={!isGuarantor && !hasPending && !submitted} />
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', fontSize: 13 }}>
           <span style={{ color: 'var(--tng-text)', fontWeight: 600 }}>Monthly payment</span>
           <span style={{ fontFamily: 'Sora,sans-serif', fontSize: 18, fontWeight: 700, color: 'var(--tng-blue)' }}>{fmtRM(monthly)}</span>
         </div>
       </div>
 
-      <button onClick={submit} disabled={submitted || amount > cap}
-        style={{ margin: '14px 16px 18px', width: 'calc(100% - 32px)', padding: 16, background: 'var(--tng-yellow)', color: 'var(--tng-text)', border: 'none', borderRadius: 16, fontFamily: 'Sora,sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', boxShadow: '0 8px 20px rgba(255,213,0,.3)', opacity: submitted || amount > cap ? .5 : 1 }}>
-        {submitted ? 'Application Submitted' : amount > cap ? 'Amount exceeds cap' : 'Submit Loan Application'}
+      <button onClick={submit} disabled={amount > cap || hasPending}
+        style={{ margin: '14px 16px 18px', width: 'calc(100% - 32px)', padding: 16, background: 'var(--tng-yellow)', color: 'var(--tng-text)', border: 'none', borderRadius: 16, fontFamily: 'Sora,sans-serif', fontWeight: 700, fontSize: 15, cursor: 'pointer', boxShadow: '0 8px 20px rgba(255,213,0,.3)', opacity: (amount > cap || hasPending) ? .5 : 1 }}>
+        {hasPending ? 'Application Pending' : amount > cap ? 'Amount exceeds cap' : 'Submit Loan Application'}
       </button>
 
       <div style={{ height: 100 }} />
 
       <Modal open={submitted} onClose={() => { setSubmitted(false); navigate('/loans'); }}>
-        <div className="success-icon" style={{ background: decision?.decision === 'rejected' ? 'linear-gradient(135deg,var(--tng-danger),#A01F33)' : 'linear-gradient(135deg,var(--tng-blue),var(--tng-purple))' }}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            {decision?.decision === 'rejected'
-              ? <path d="M6 6l12 12M18 6L6 18"/>
-              : <path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>}
-          </svg>
-        </div>
-        <h2 style={{ fontFamily: 'Sora,sans-serif', fontSize: 20, fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>
-          {decision?.decision === 'rejected' ? 'Application Rejected' : 'Application Sent!'}
-        </h2>
-        <p style={{ textAlign: 'center', color: 'var(--tng-text-muted)', fontSize: 13, marginBottom: 18 }}>
-          {decision?.decision === 'rejected'
-            ? `${decision.reason}. Cap ${fmtRM(decision.cap)}.`
-            : <>Your request for <b>{fmtRM(amount)}</b> is awaiting guarantor approval.</>}
-        </p>
+        {decision?.decision === 'approved' ? (
+          <>
+            <div className="success-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M5 12l5 5L20 7"/></svg>
+            </div>
+            <h2 style={{ fontFamily: 'Sora,sans-serif', fontSize: 20, fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>Loan Approved! 🎉</h2>
+            <p style={{ textAlign: 'center', color: 'var(--tng-text-muted)', fontSize: 13, marginBottom: 18 }}>
+              <b>{fmtRM(amount)}</b> disbursed to your TNG wallet. As a Trust Link anchor, your loan was auto-approved.
+            </p>
+          </>
+        ) : decision?.decision === 'rejected' ? (
+          <>
+            <div className="success-icon" style={{ background: 'linear-gradient(135deg,var(--tng-danger),#A01F33)' }}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </div>
+            <h2 style={{ fontFamily: 'Sora,sans-serif', fontSize: 20, fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>Application Rejected</h2>
+            <p style={{ textAlign: 'center', color: 'var(--tng-text-muted)', fontSize: 13, marginBottom: 18 }}>
+              {decision.reason}. Cap {fmtRM(decision.cap)}.
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="success-icon" style={{ background: 'linear-gradient(135deg,var(--tng-warn),#D97706)' }}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            </div>
+            <h2 style={{ fontFamily: 'Sora,sans-serif', fontSize: 20, fontWeight: 700, textAlign: 'center', marginBottom: 6 }}>Awaiting Guarantor Approval</h2>
+            <p style={{ textAlign: 'center', color: 'var(--tng-text-muted)', fontSize: 13, marginBottom: 18 }}>
+              Your request for <b>{fmtRM(amount)}</b> has been sent to your Trust Link guarantor for approval. You'll be notified once it's approved.
+            </p>
+          </>
+        )}
         <div style={{ display: 'flex', gap: 10 }}>
           <button onClick={() => { setSubmitted(false); }} style={{ flex: 1, padding: 14, background: 'var(--tng-bg)', color: 'var(--tng-text)', border: '1.5px solid var(--tng-line)', borderRadius: 14, fontFamily: 'Sora,sans-serif', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Close</button>
           <button onClick={() => { setSubmitted(false); navigate('/loans'); }} style={{ flex: 1, padding: 14, background: 'var(--tng-blue)', color: '#fff', border: 'none', borderRadius: 14, fontFamily: 'Sora,sans-serif', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>Track Status</button>

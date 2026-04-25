@@ -65,9 +65,22 @@ export async function getNetwork(userId) {
     roleByPeer[peer] = r.sender_id === userId ? 'guarantee' : 'guarantor';
   }
 
+  // Hydrate relationship settings (description, liability_cap) from trust_requests.
+  const settingsByPeer = {};
+  for (const r of accepted) {
+    const peer = r.sender_id === userId ? r.receiver_id : r.sender_id;
+    settingsByPeer[peer] = {
+      relationship: r.relationship,
+      description: r.description,
+      liability_cap: r.liability_cap,
+    };
+  }
+
   const directOut = direct.map(d => ({
     ...userDetails[d.userId],
-    relationship: d.relationship,
+    relationship: settingsByPeer[d.userId]?.relationship || d.relationship,
+    description: settingsByPeer[d.userId]?.description || null,
+    liability_cap: settingsByPeer[d.userId]?.liability_cap ?? 5000,
     strength: d.strength,
     role: roleByPeer[d.userId] || 'guarantee',
     hop: 1,
@@ -102,4 +115,12 @@ export async function getTrustStrength(userId) {
 // Path discovery between two users via TRUSTS edges (max 3 hops)
 export async function getTrustPath(fromId, toId) {
   return graph.path(fromId, toId);
+}
+
+export async function updateRelationshipSettings({ user_id, peer_id, relationship, description, liability_cap }) {
+  const patch = {};
+  if (relationship !== undefined) patch.relationship = relationship;
+  if (description  !== undefined) patch.description = description;
+  if (liability_cap !== undefined) patch.liability_cap = Number(liability_cap);
+  return trustModel.updateRelationshipSettings(user_id, peer_id, patch);
 }
